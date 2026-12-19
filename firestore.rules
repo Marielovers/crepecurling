@@ -94,7 +94,7 @@ service cloud.firestore {
    allow read: if true;
    allow create: if escUser() && request.resource.data.keys().hasOnly(['name','score','createdAt','mode','result'])
     && escName(request.resource.data.name) && request.resource.data.score is int
-    && request.resource.data.score >= 0 && request.resource.data.score <= 500
+    && request.resource.data.score >= 0 && request.resource.data.score <= 1000
     && request.resource.data.score % 10 == 0 && request.resource.data.createdAt == request.time
     && request.resource.data.mode == 'AI' && request.resource.data.result in ['승리','패배','무승부'];
   }
@@ -119,14 +119,27 @@ service cloud.firestore {
    allow create: if escUser() && code.matches('[0-9]{6}') && n().keys().hasOnly(['a','b','na','nb','status','time','rev','mode','move'])
     && n().a==request.auth.uid && n().b=='' && escName(n().na) && n().nb=='' && n().status=='wait'
     && n().time==request.time && n().rev==0 && n().mode in ['랜덤','코드'] && n().move=='';
+   function active(){return old().status in ['play','aim','rolling'];}
+   function actor(){return old().rev%2==0?old().a:old().b;}
+   function afterSec(t){return request.time>=old().time+duration.value(t,'s');}
+   function peer(){return request.auth.uid==old().a?old().b:old().a;}
+   function lost(){return request.time>=(request.auth.uid==old().a?old().pb:old().pa)+duration.value(25,'s');}
+   function nextRev(){return n().rev==old().rev+1 && n().rev<=20 && n().status==(n().rev==20?'done':'play');}
+   allow update: if escUser() && active() && member() && (
+     (request.auth.uid==old().a && changes(['pa']) && n().pa==request.time) ||
+     (request.auth.uid==old().b && changes(['pb']) && n().pb==request.time));
    allow update: if escUser() && n().time==request.time && (
     (old().status=='wait' && old().a!=request.auth.uid && n().b==request.auth.uid && escName(n().nb)
      && (old().mode=='코드' || (get(/databases/$(database)/documents/crepe_queue/random).data.code==code && !existsAfter(/databases/$(database)/documents/crepe_queue/random)))
-     && changes(['b','nb','time','status']) && n().status=='play' && request.time<old().time+duration.value(90,'s'))
-    || (old().status=='play' && request.auth.uid==(old().rev%2==0?old().a:old().b)
-     && changes(['move','time','rev','status']) && n().rev==old().rev+1 && n().rev<=10
-     && n().move is string && n().move.size()<90000 && n().status==(n().rev==10?'done':'play'))
-    || (member() && old().status in ['play','wait'] && n().status=='left' && changes(['time','status']))
+     && changes(['b','nb','time','status','pa','pb']) && n().pa==request.time && n().pb==request.time && n().status=='play' && request.time<old().time+duration.value(90,'s'))
+    || (old().status=='play' && request.auth.uid==actor() && changes(['status','time']) && n().status=='aim')
+    || (old().status=='aim' && request.auth.uid==actor() && changes(['status','time']) && n().status=='rolling' && !afterSec(30))
+    || (old().status=='rolling' && request.auth.uid==actor() && changes(['move','time','rev','status'])
+     && nextRev() && n().move is string && n().move.size()<180000 && n().move!='skip')
+    || (old().status=='aim' && member() && afterSec(30) && changes(['move','time','rev','status']) && nextRev() && n().move=='skip')
+    || (member() && (active() || old().status=='wait') && n().status=='left' && changes(['time','status','loser','reason'])
+     && ((n().reason=='quit' && n().loser==request.auth.uid)
+      || (active() && n().reason=='lost' && n().loser==peer() && lost())))
     || (old().status=='wait' && old().a==request.auth.uid && changes(['time']))
    );
    allow delete: if false;

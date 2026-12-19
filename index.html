@@ -76,20 +76,26 @@ dialog .row button{flex:1}#statusLine{color:#addfff;margin-top:16px}
  #gear{right:6px;padding:8px}
 }
 html,body{width:100%;height:100%;position:fixed;inset:0;overflow:hidden}main{position:fixed}#avatar{top:0;left:0}
+#shots,#otherShots{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:7px 0}
+#shots i,#otherShots i{width:auto;height:28px;line-height:28px;font-size:16px;border-radius:7px}
+#timebox{pointer-events:none;position:absolute;left:50%;top:calc(50% - 434px + 101px);transform:translateX(-50%);z-index:2;border-radius:18px;background:#1d3457eb;padding:7px 16px;color:white;font-size:18px;white-space:nowrap;box-shadow:0 3px 10px #25405930}
+#timebox.low{background:#ae344c}
+#details{font-size:15px!important;overflow-wrap:anywhere}
+#panel h2{line-height:1.3}
 </style>
 <main id=layout>
 <div id=mini><b>크레페 컬링</b><span id=mobile></span><button id=ms>소리</button><button onclick="openSettings()">메뉴</button></div>
 <aside><small>CREPE　/　CURLING</small><h1><span>크레페</span> 컬링</h1><div class=silver></div>
-<div class="box guide"><div><b>01　알 던지기</b>알을 위로 끌었다 놓으세요.<br>끌어올린 거리로 세기를 정해요.</div><div><b>02　빗자루질</b>알 앞을 누른 채 좌우로 문지르세요.<br>더 많이 쓸어 준 쪽으로 휘어요.</div></div></aside>
-<canvas id=ice width=1024 height=1736></canvas>
+<div class="box guide"><div><b>01　은석공 던지기</b>은석공을 위로 끌었다 놓으세요.<br>끌어올린 거리로 세기를 정해요.</div><div><b>02　빗자루질</b>은석공 앞을 좌우로 문지르세요.<br>더 많이 쓸어 준 쪽으로 휘어요.</div></div></aside>
+<div id=timebox hidden role=timer></div><canvas id=ice width=1024 height=1736></canvas>
 <aside><div class=row style="margin:0 14px"><button id=music>BGM 켜짐</button><button id=sound>소리 켜짐</button><button id=leave onclick="openSettings()">메뉴</button></div>
 <div class=box><div class=row><span id=turn>대전 준비</span><small id=modeTag>1 VS 1</small></div>
 <br><div class="row red"><span id=meLabel>나</span><strong id=total>0</strong></div><div id=shots></div>
 <div class="row blue"><span id=opLabel>상대</span><strong id=otherTotal>0</strong></div><div id=otherShots></div></div>
-<div class=box><div class=row><span>표적까지</span><strong id=distance></strong></div><canvas id=map width=370 height=370></canvas><div id=info>중심부터 100 · 70 · 40 · 10점<br>빨간 테두리가 내 알이에요</div></div>
+<div class=box><div class=row><span>표적까지</span><strong id=distance></strong></div><canvas id=map width=370 height=370></canvas><div id=info>중심부터 100 · 70 · 40 · 10점<br>빨간 테두리가 내 은석공이에요</div></div>
 <div class=box><div class=row><span id=meter>투구 세기</span><strong id=reading></strong></div><div id=bar><div id=fill></div></div></div><div id=warning></div></aside>
 <div id=panel>
-<section id=home><small>CREPE CURLING</small><h2>크레페 컬링</h2><p>한 명당 5번씩 번갈아 던져요.<br>마지막에 표적에 남은 알의 점수를 합산해요.</p>
+<section id=home><small>CREPE CURLING</small><h2>크레페 컬링</h2><p>한 명당 10번씩 · 온라인은 투구당 30초<br>마지막에 표적에 남은 은석공의 점수를 합산해요.</p>
 <input id=nick maxlength=12 placeholder="닉네임 (최대 12자)" aria-label="닉네임">
 <button class=go onclick="startGame('AI')">AI 대전</button>
 <div class=row><button onclick="startGame('랜덤')">랜덤 매칭</button><button onclick="startGame('코드')">코드방 만들기</button></div>

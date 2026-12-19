@@ -1,6 +1,6 @@
 import {initializeApp} from 'firebase/app'
 import {getAuth,signInAnonymously} from 'firebase/auth'
-import {getFirestore,doc,collection,query,startAfter,orderBy,where,limit,getDocsFromServer,getDocFromServer,runTransaction,serverTimestamp,onSnapshot,setDoc,connectFirestoreEmulator} from 'firebase/firestore'
+import {getFirestore,doc,collection,query,updateDoc,startAfter,orderBy,where,limit,getDocsFromServer,getDocFromServer,runTransaction,serverTimestamp,onSnapshot,setDoc,connectFirestoreEmulator} from 'firebase/firestore'
 const config={"apiKey": "AIzaSyB5lHhwpQgyPqzLRkUBa0ROkNxKVLAG-Y8", "authDomain": "exit-bol.firebaseapp.com", "projectId": "exit-bol", "appId": "1:259374629685:web:56bdb417ef6269c1b5827c", "storageBucket": "exit-bol.firebasestorage.app", "messagingSenderId": "259374629685"};
 const app=initializeApp(config,'crepe'),db=getFirestore(app)
 async function login(){
@@ -20,7 +20,7 @@ async function match(mode,name,code){
   const r=(await t.get(room(target))).data()
   if(!r||r.status!=='wait'||r.mode!==mode||Date.now()-r.time.toMillis()>85000)throw Error('만료되었거나 없는 코드입니다.')
   if(r.a===uid)throw Error('다른 브라우저 또는 기기에서 참가하세요.')
-  t.update(room(target),{b:uid,nb:name,status:'play',time:serverTimestamp()})
+  t.update(room(target),{b:uid,nb:name,status:'play',time:serverTimestamp(),pa:serverTimestamp(),pb:serverTimestamp()})
   if(mode==='랜덤')t.delete(queue)
   return {id:target,seat:1,uid}
  }
@@ -29,7 +29,7 @@ async function match(mode,name,code){
  return {id,seat:0,uid}
  })
 }
-function watch(m,cb,fail){return onSnapshot(room(m.id),s=>{if(!s.metadata.hasPendingWrites&&s.exists())cb(s.data())},fail)}
+function watch(m,cb,fail){return onSnapshot(room(m.id),{includeMetadataChanges:true},s=>{if(!s.metadata.hasPendingWrites&&!s.metadata.fromCache&&s.exists())cb(s.data())},fail)}
 async function touch(m,leave=false){
  return runTransaction(db,async t=>{
  let ref=room(m.id),r=(await t.get(ref)).data()
@@ -39,7 +39,7 @@ async function touch(m,leave=false){
  if(q?.code===m.id){if(leave)t.delete(queue);else t.update(queue,{time:serverTimestamp()})}
  else if(!leave)throw Error('매칭이 만료됐습니다. 다시 시도하세요.')
  }
- if(leave)t.update(ref,{status:'left',time:serverTimestamp()})
+ if(leave)t.update(ref,{status:'left',loser:m.uid,reason:'quit',time:serverTimestamp()})
  else if(r.status==='wait')t.update(ref,{time:serverTimestamp()})
  })
 }
@@ -47,8 +47,18 @@ async function send(m,rev,move){
  return runTransaction(db,async t=>{
  let ref=room(m.id),r=(await t.get(ref)).data()
  if(r.rev>=rev)return
- if(r.status!=='play'||r.rev!==rev-1)throw Error('경기 상태가 바뀌었습니다.')
- t.update(ref,{rev,move,status:rev===10?'done':'play',time:serverTimestamp()})
+ if(r.status!=='rolling'||r.rev!==rev-1)throw Error('경기 상태가 바뀌었습니다.')
+ t.update(ref,{rev,move,status:rev===20?'done':'play',time:serverTimestamp()})
+ })
+}
+const pulse=m=>updateDoc(room(m.id),{[m.seat?'pb':'pa']:serverTimestamp()})
+const phase=(m,status)=>updateDoc(room(m.id),{status,time:serverTimestamp()})
+const concede=(m,loser,reason)=>updateDoc(room(m.id),{status:'left',loser,reason,time:serverTimestamp()})
+async function expire(m,rev){
+ return runTransaction(db,async t=>{
+  const ref=room(m.id),r=(await t.get(ref)).data()
+  if(!r||r.rev!==rev||r.status!=='aim')return
+  t.update(ref,{status:rev===19?'done':'play',time:serverTimestamp(),rev:rev+1,move:'skip'})
  })
 }
 async function save(id,name,score,mode,result){
@@ -70,4 +80,4 @@ async function list(today){
   cursor=page.docs[page.docs.length-1]
  }
 }
-window.Cloud={match,watch,touch,send,save,list}
+window.Cloud={pulse,phase,concede,expire,match,watch,touch,send,save,list}

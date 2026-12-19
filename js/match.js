@@ -55,9 +55,12 @@ function speak(key){
 function toggle(){muted=!!fxVolume;if(!muted&&!+fxLevel.value)fxLevel.value=85;applyLevels()}
 try{nick.value=localStorage.crepeNick||''}catch{}
 function show(s){panel.hidden=!s;for(let p of panel.children)p.hidden=p!==s}
-function quit(){if(state==='menu'||state==='final'||confirm('진행 중인 경기를 종료할까요?'))reset()}
+function quit(){
+ if(state==='menu'||state==='final'||confirm(room?'나가면 상대가 부전승합니다. 나갈까요?':'진행 중인 경기를 종료할까요?'))reset()
+}
 function reset(){
- session++;clearTimeout(delay);clearTimeout(deadline);clearInterval(heartbeat);off?.();off=null
+ stopWatch()
+ session++
  if(room&&state!=='final')Cloud.touch(room,true).catch(()=>{})
  room=null;seat=who=0;balls=[];prepare();state='menu';meLabel.textContent='나';opLabel.textContent='상대'
  modeTag.textContent='1 VS 1';turn.textContent='대전 준비';show(home);err.textContent='';voice.pause();unduck()
@@ -81,28 +84,104 @@ async function startGame(kind,codeValue=''){
  if(token!==session){Cloud.touch(m,true).catch(()=>{});return}
  room=m;seat=m.seat;waitText.textContent=mode==='코드'?'코드 매칭':'랜덤 매칭'
  roomno.textContent=mode==='코드'?m.id:''
- waitInfo.textContent=mode==='코드'?'상대에게 이 코드를 알려 주세요.':'상대를 찾고 있어요…'
+ waitInfo.textContent=mode==='코드'?'상대에게 이 코드를 보내 주세요.':'상대를 찾고 있어요…'
  const fail=e=>{if(session===token)failed(e)}
  if(!seat)heartbeat=setInterval(()=>Cloud.touch(m).catch(fail),20000)
  off=Cloud.watch(m,r=>{
  if(session!==token||r.status==='wait')return
- if(r.status==='left'){fail(Error('상대가 경기를 종료했어요.'));return}
- if(state==='menu'){clearInterval(heartbeat);rival=seat?r.na:r.nb;begin()}
- if(r.rev>balls.length&&r.rev%2===seat){
- try{
- let frames=JSON.parse(r.move)
- if(r.rev!==balls.length+1||!Array.isArray(frames)||!frames.length||frames.length>400||!frames.every(f=>Array.isArray(f)&&f.length===r.rev*4&&f.every(Number.isFinite)))throw Error('유효하지 않은 경기 데이터입니다.')
- clearTimeout(deadline);replay=frames;clock=0;state='replay';who=1-seat;cam=0;playFrame(0)
- }catch(e){fail(e)}
- }
+ try{onRoom(r)}catch(e){fail(e)}
  },fail)
  }catch(e){if(session===token)failed(e)}
 }
 function begin(){show(null);opLabel.textContent=rival;prepare();if(!mine())waitTurn()}
-function waitTurn(){
- state='wait';who=1-seat;scoreboard()
- clearTimeout(deadline);deadline=setTimeout(()=>failed(Error('상대의 입력이 없어 경기를 종료했습니다.')),150000)
+let netPhase='',netRev=-1,limitAt=0,netWatch,peerId='',lastPeerStamp=0,lastPeerAt=0,checking=false,expiring=false,starting=false,launchWrite,notice='',noticeUntil=0
+function flash(text){notice=text;noticeUntil=performance.now()+2200}
+function stopWatch(){
+ clearInterval(netWatch);clearInterval(heartbeat);clearTimeout(delay);clearTimeout(deadline)
+ off?.();off=null;netPhase='';netRev=-1;limitAt=0;lastPeerStamp=0;timebox.hidden=true
+ starting=checking=expiring=false;launchWrite=null;noticeUntil=0
 }
+function forfeit(r){
+ const won=r.loser!==room.uid
+ stopWatch();held=null;scouting=false;state='final';scoreboard()
+ if(settings.open)settings.close()
+ show(results);outcome.textContent=won?'부전승':'기권패'
+ resultPts.textContent=sum(seat)+'  :  '+sum(1-seat)
+ details.textContent=(won?'상대가 ':'내가 ')+(r.reason==='lost'?'25초 이상 연결되지 않았습니다.':'경기를 떠났습니다.')
+ saved.textContent='플레이어 대전은 랭킹에 반영되지 않습니다.';retry.hidden=true
+ speak(won?['Joy4','Joy5','Pleasure3','Pleasure4','Pleasure5'][Math.floor(Math.random()*5)]:'Sorrow'+(1+Math.floor(Math.random()*5)))
+}
+function tick(){
+ if(!room||state==='final')return
+ const now=performance.now(),m=room
+ if(now-lastPeerAt>25100&&!checking&&netPhase!=='done'){
+  checking=true
+  Cloud.concede(m,peerId,'lost').catch(()=>{}).finally(()=>setTimeout(()=>{if(room===m)checking=false},1800))
+ }
+ timebox.hidden=netPhase!=='aim'||state==='run'||state==='sync'
+ if(timebox.hidden)return
+ const sec=Math.max(0,Math.ceil((limitAt-now)/1000))
+ timebox.textContent=(netRev%2===seat?'내 차례　':'상대 차례　')+sec+'초'
+ timebox.classList.toggle('low',sec<=5)
+ if(sec===0&&!expiring){
+  expiring=true;held=null;force=0
+  Cloud.expire(m,netRev).catch(()=>{}).finally(()=>setTimeout(()=>{if(room===m)expiring=false},900))
+ }
+}
+function openTurn(){
+ if(!room||state==='final'||starting)return
+ state='ready';const m=room;starting=true
+ Cloud.phase(m,'aim').catch(e=>{if(room===m&&state==='ready')failed(e)})
+}
+function signalLaunch(){
+ if(netPhase!=='aim'||netRev!==balls.length||performance.now()>=limitAt){tick();return false}
+ const m=room,n=netRev
+ const before=balls.map(b=>({...b}))
+ launchWrite=Cloud.phase(m,'rolling').then(()=>true,()=>{
+  if(room===m&&netRev===n&&state!=='final'){
+   balls=before;state='expired';limitAt=0;tick()
+  }
+  return false
+ })
+ return true
+}
+function onRoom(r){
+ if(r.status==='left'){forfeit(r);return}
+ const now=performance.now()
+ if(state==='menu'){
+  clearInterval(heartbeat);rival=seat?r.na:r.nb;peerId=seat?r.a:r.b
+  show(null);opLabel.textContent=rival;state='ready';lastPeerAt=now
+  const m=room
+  heartbeat=setInterval(()=>Cloud.pulse(m).catch(()=>{}),8000)
+  netWatch=setInterval(tick,200)
+ }
+ const stamp=(seat?r.pa:r.pb)?.toMillis()
+ if(stamp&&stamp!==lastPeerStamp){lastPeerAt=now;lastPeerStamp=stamp}
+ if(netPhase===r.status&&netRev===r.rev)return
+ // A throw can be released locally just as the server commits a timeout.
+ if(r.move==='skip'&&netRev===r.rev-1&&balls.length===r.rev&&['run','sync'].includes(state))balls.pop()
+ netPhase=r.status;netRev=r.rev;expiring=false
+ if(r.status==='aim'){
+  limitAt=now+30000;starting=false
+  if(r.rev%2===seat)prepare();else waitTurn()
+ }
+ tick()
+ if(r.move==='skip'&&r.rev>balls.length){
+  held=null;scouting=false
+  balls.push({owner:(r.rev-1)%2,out:true,x:X,y:0,vx:0,vy:0,angle:0,spin:0})
+  ball=balls.at(-1);state='rest';scoreboard()
+  flash((mine()?'내':'상대')+' 시간 초과 · 0점')
+  advance();return
+ }
+ if(r.rev===0&&r.status==='play'){if(seat===0)openTurn();else waitTurn();return}
+ if(r.rev>balls.length&&r.rev%2===seat){
+  let frames=JSON.parse(r.move)
+  if(r.rev!==balls.length+1||!Array.isArray(frames)||!frames.length||frames.length>400||!frames.every(f=>Array.isArray(f)&&f.length===r.rev*4&&f.every(Number.isFinite)))throw Error('유효하지 않은 경기 데이터입니다.')
+  replay=frames;clock=0;state='replay';who=1-seat;cam=0;playFrame(0);scoreboard()
+ }
+}
+
+function waitTurn(){state='wait';who=1-seat;scoreboard()}
 function playFrame(i){
  let a=replay[i]
  balls=Array.from({length:a.length/4},(_,j)=>({x:a[4*j],y:a[4*j+1],angle:a[4*j+2],out:!!a[4*j+3],owner:j%2,vx:0,vy:0,spin:0}))
@@ -124,25 +203,42 @@ function startAI(){
  },1050)
 }
 function advance(){
- if(balls.length===10){endGame();return}
- if(balls.length%2===seat){state='rest';delay=setTimeout(prepare,1050)}
+ if(balls.length===20){endGame();return}
+ if(balls.length%2===seat){state='rest';delay=setTimeout(room?openTurn:prepare,1050)}
  else if(mode==='AI')startAI()
  else waitTurn()
 }
+// Furthest trailing edge of the rotated egg, including the painted rim.
+function hogTail(angle){
+ const sn=Math.sin(angle),cs=Math.cos(angle)
+ let tail=0
+ for(let i=0;i<=128;i++){
+  const t=i/128,u=1-t
+  const x=54*u*u*t+117*u*t*t,y=-27*u*u*u-81*u*u*t+72*u*t*t+24*t*t*t
+  tail=Math.max(tail,Math.abs(sn*x)+cs*y)
+ }
+ return 1.08*(tail+1.4)
+}
 async function finish(){
- for(let b of balls)if(b.y<500)b.out=true
+ if(!ball.out&&!ball.hit&&ball.y-hogTail(ball.angle)<=D-600){
+  ball.out=true;flash('호그라인 미통과 · 0점')
+ }
  let token=session;held=null;state='rest';scoreboard();tone(score(ball)?620:210,.27)
  if(room&&mine()){
  state='sync';record.push(snap(true))
- try{await Cloud.send(room,balls.length,JSON.stringify(record))}
- catch(e){if(token===session)failed(e);return}
+ try{
+  if(!await launchWrite||token!==session||state!=='sync')return
+  await Cloud.send(room,balls.length,JSON.stringify(record))
+ }
+ catch(e){if(token===session&&state!=='final')failed(e);return}
  if(token!==session||state!=='sync')return
  for(let b of balls)b.spin=0
  }
  advance()
 }
 function endGame(){
- state='final';scoreboard();off?.();off=null;clearTimeout(deadline)
+ stopWatch()
+ state='final';scoreboard()
  let a=sum(seat),b=sum(1-seat),result=a>b?'승리':a<b?'패배':'무승부'
  outcome.textContent=result;resultPts.textContent=a+'  :  '+b
  details.textContent='내 점수　'+team(seat).map(score).join(' + ')+' = '+a

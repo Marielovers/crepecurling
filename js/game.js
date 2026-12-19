@@ -19,7 +19,7 @@ sound.onclick=toggle
 // Preview only changes the view. Throw positions and match state stay intact.
 let scouting=false
 const inspectBtn=document.createElement('button'),track=document.createElement('input')
-inspectBtn.id='inspectEggs';inspectBtn.textContent='알 위치 보기'
+inspectBtn.id='inspectEggs';inspectBtn.textContent='은석공 위치 보기'
 track.type='range';track.min=0;track.max=D-310;track.step=1;track.setAttribute('aria-label','빙판 위치 (왼쪽 출발, 오른쪽 표적)')
 const controlStyle='position:absolute;left:50%;transform:translateX(-50%);z-index:3;touch-action:manipulation;'
 inspectBtn.style.cssText=controlStyle+'top:4%;background:#233455;color:white;font-size:21px;padding:12px 26px;border:2px solid #ffffffab;border-radius:32px;box-shadow:0 3px 9px #21355040;white-space:nowrap'
@@ -31,7 +31,7 @@ function previewUI(){
  inspectBtn.hidden=!available
  if(!available)scouting=false
  track.hidden=!scouting
- let caption=scouting?'투구 위치로 돌아가기':'알 위치 보기'
+ let caption=scouting?'투구 위치로 돌아가기':'은석공 위치 보기'
  if(inspectBtn.textContent!==caption)inspectBtn.textContent=caption
 }
 function inspectToggle(){
@@ -47,7 +47,7 @@ function drawTrack(){
  for(const b of balls)if(!b.out){
   count++;circle(ctx,72+368*clamp(b.y/(D-310),0,1),736,5,b.owner===seat?'#ff8ca5':'#79caff')
  }
- label(count?'내 알 '+team(seat).filter(b=>!b.out).length+'개　·　상대 알 '+team(1-seat).filter(b=>!b.out).length+'개':'아직 빙판에 남은 알이 없어요',X,714,18,'#fff')
+ label(count?'내 은석공 '+team(seat).filter(b=>!b.out).length+'개　·　상대 은석공 '+team(1-seat).filter(b=>!b.out).length+'개':'아직 빙판에 남은 은석공이 없어요',X,714,18,'#fff')
  label('출발　←　옆으로 밀어 확인　→　표적',X,822,18)
 }
 const eggOutline=new Path2D()
@@ -63,11 +63,11 @@ function score(b){let d=hyp(b.x-X,b.y-D);return b.out?0:d<=37?100:d<=78?70:d<=12
 const team=n=>balls.filter(b=>b.owner===n)
 function sum(n){return team(n).reduce((a,b)=>a+score(b),0)}
 function scoreboard(){
- let n=Math.min(5,1+Math.floor((balls.length-(['run','replay'].includes(state)?1:0))/2))
- turn.textContent=state==='final'?'경기 종료':n+' / 5　'+(mine()?'내 차례':'상대 차례')
- total.textContent=sum(seat);otherTotal.textContent=sum(1-seat);mobile.textContent=n+'/5　'+sum(seat)+' : '+sum(1-seat)
+ let n=Math.min(10,1+Math.floor((balls.length-(['run','replay'].includes(state)?1:0))/2))
+ turn.textContent=state==='final'?'경기 종료':n+' / 10　'+(mine()?'내 차례':'상대 차례')
+ total.textContent=sum(seat);otherTotal.textContent=sum(1-seat);mobile.textContent=n+'/10　'+sum(seat)+' : '+sum(1-seat)
  for(let k of [0,1]){
- let arr=team(k);(k===seat?shots:otherShots).innerHTML=Array.from({length:5},(_,i)=>'<i>'+(arr[i]?score(arr[i]):'–')+'</i>').join('')
+ let arr=team(k);(k===seat?shots:otherShots).innerHTML=Array.from({length:10},(_,i)=>'<i>'+(arr[i]?score(arr[i]):'–')+'</i>').join('')
  }
 }
 const sy=b=>Y+cam-b.y
@@ -114,6 +114,7 @@ ice.onpointerup=e=>{
  launch()
 }
 function launch(){
+ if(room&&!signalLaunch())return
  state='run';ball.vy=942*force;ball.vx=ball.vy*dir;ball.spin=dir*10
  balls.push(ball);record=[snap()];tone(170,.36,.09,680)
 }
@@ -136,6 +137,7 @@ function step(dt){
  x/=d;y/=d;let z=(2*R-d)/2
  a.x-=z*x;a.y-=z*y;b.x+=z*x;b.y+=z*y
  let u=(a.vx-b.vx)*x+(a.vy-b.vy)*y;if(u<=0)continue
+ if(a===ball||b===ball)ball.hit=true
  let n=u*.94,t=clamp(((a.vy-b.vy)*x-(a.vx-b.vx)*y+(a.spin+b.spin)*R)/6,-.09*n,.09*n)
  let fx=n*x-t*y,fy=n*y+t*x
  a.vx-=fx;a.vy-=fy;b.vx+=fx;b.vy+=fy;a.spin-=2*t/R;b.spin-=2*t/R
@@ -185,7 +187,7 @@ function draw(dt){
  g.fillStyle='#557cb790';g.fillRect(x-i*(k%500?12:26),y,k%500?12:26,2)
  if(k%500===0)label(k/100+' m',i?461:51,y-16,14,'#4d6c9c')
  }
- if(k===500||k===D-600){g.fillStyle='#ea637595';g.fillRect(0,y,512,6)}
+ if(k===500||k===D-600){g.fillStyle='#ea637595';g.fillRect(0,y,512,6);if(k===D-600)label('50 m  ·  호그라인',X,y+24,16,'#9a435a')}
  if(k%500===200&&k<D-200)for(let x of [112,400])star(g,x,y,14,'#fff9',4)
  }
  for(let y=cam%900-900;y<868;y+=900)g.drawImage(frost,0,y)
@@ -216,13 +218,15 @@ function draw(dt){
  for(let p of parts){p[1]+=dt*ball.vy;p[0]+=p[2]*dt;p[3]-=dt;if(p[3]>0)star(g,p[0],p[1],p[3]*22,'#fff',4)}
  parts=parts.filter(p=>p[3]>0)
  }
- let hint=state==='aim'?(held===null?'알을 잡고 위로 드래그':'놓으면 투구　'+Math.round(force*100)+'%'):
+ let hint=state==='aim'?(held===null?'은석공을 잡고 위로 드래그':'놓으면 투구　'+Math.round(force*100)+'%'):
  state==='run'&&mine()?(heat>.12?'스위핑 중　'+Math.round(heat*100)+'%':'점선 안을 누르고 좌우로 쓸기'):
  state==='rest'?'다음 투구 준비':state==='wait'?'상대 투구를 기다리는 중':state==='sync'?'투구 전송 중':state==='bot'?'AI 조준 중':state==='replay'?'상대 투구 다시보기':'AI 투구 중'
  if(scouting)drawTrack()
  else if(panel.hidden){
- pill(X,765,353,58,'#2b2949f2');label(hint,X,765,21,'#fff5de')
- label(compact.matches?mobile.textContent:state==='aim'?'좌우로 조준 · 5m 미만은 제외':state==='run'&&mine()?'한쪽을 더 쓸면 그쪽으로 휘어요':'내 점수 '+sum(seat)+'　 :　 상대 '+sum(1-seat),X,823,16,'#526487')
+ if(room&&state==='wait')hint=netPhase==='rolling'?'상대의 은석공이 이동 중':netPhase==='play'?'상대가 투구를 확인하는 중':'상대가 조준 중'
+ if(notice&&performance.now()<noticeUntil)hint=notice
+ pill(X,765,396,58,'#2b2949f2');label(hint,X,765,21,'#fff5de')
+ label(compact.matches?mobile.textContent:state==='aim'?'50m 선을 완전히 넘겨야 해요':state==='run'&&mine()?'한쪽을 더 쓸면 그쪽으로 휘어요':'내 점수 '+sum(seat)+'　 :　 상대 '+sum(1-seat),X,823,16,'#526487')
  }
  mc.clearRect(0,0,185,185);house(mc,92,92,.48)
  for(let b of balls)if(!b.out&&Math.abs(D-b.y)<200){let x=92+(b.x-X)*.48,y=92+(D-b.y)*.48;circle(mc,x,y,11,b.owner===seat?'#d52f59':'#1853a6');circle(mc,x,y,8,'#dbe5f2')}
