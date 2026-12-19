@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. 캐릭터별 통계 문서 규칙 — 기존 유지
+    match /characters/{charId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['total', 'wrong'])
+                    && request.resource.data.total == 1
+                    && (request.resource.data.wrong == 0 || request.resource.data.wrong == 1);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['total', 'wrong'])
+                    && request.resource.data.total == resource.data.total + 1
+                    && (request.resource.data.wrong == resource.data.wrong || request.resource.data.wrong == resource.data.wrong + 1);
+      allow delete: if false;
+    }
+
+    // 2. 엔딩 통계 문서 규칙 — 기존 유지
+    match /system/ending_stats {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['real_count', 'fake_count'])
+                    && ((request.resource.data.real_count == 1 && request.resource.data.fake_count == 0) ||
+                        (request.resource.data.real_count == 0 && request.resource.data.fake_count == 1));
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['real_count', 'fake_count'])
+                    && request.resource.data.keys().hasOnly(['real_count', 'fake_count'])
+                    && (
+                      (request.resource.data.real_count == resource.data.real_count + 1 && request.resource.data.fake_count == resource.data.fake_count) ||
+                      (request.resource.data.real_count == resource.data.real_count && request.resource.data.fake_count == resource.data.fake_count + 1)
+                    );
+      allow delete: if false;
+    }
+
+    match /system/h_ending_stats {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['h_count'])
+                    && (request.resource.data.h_count == 1);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['h_count'])
+                    && request.resource.data.keys().hasOnly(['h_count'])
+                    && (request.resource.data.h_count == resource.data.h_count + 1);
+      allow delete: if false;
+    }
+
+    // 3. 기존 게임 랭킹 — 기존 유지
+    match /dualcore_ranking/{docId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['name', 'score', 'stage', 'date'])
+                    && request.resource.data.name is string
+                    && request.resource.data.score is number
+                    && request.resource.data.stage is number
+                    && request.resource.data.date is string;
+      allow update, delete: if false;
+    }
+
+    // 4. 쵸피 게임 랭킹 — 신규 추가
+    match /chopy_scores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'meters', 'createdAt', 'version'])
+                    && request.resource.data.keys().hasAll(['name', 'meters', 'createdAt', 'version'])
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0
+                    && request.resource.data.name.size() <= 12
+                    && request.resource.data.meters is number
+                    && request.resource.data.meters >= 0
+                    && request.resource.data.meters <= 10000
+                    && request.resource.data.version == 1
+                    && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    match /kidian_scores/{scoreId} {
+      allow read: if true;
+
+      allow create: if
+        request.resource.data.keys().hasOnly(
+          ['name', 'meters', 'createdAt', 'version']
+        )
+        && request.resource.data.keys().hasAll(
+          ['name', 'meters', 'createdAt', 'version']
+        )
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 12
+        && request.resource.data.meters is number
+        && request.resource.data.meters >= 0
+        && request.resource.data.meters <= 1000000000
+        && request.resource.data.version == 1
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // 5. 크레페 컬링 — 랭킹, 랜덤 대기열, 1:1 경기
+  function escUser(){return request.auth != null;}
+  function escName(n){return n is string && n.size() >= 1 && n.size() <= 12;}
+  match /crepe_scores/{id} {
+   allow read: if true;
+   allow create: if escUser() && request.resource.data.keys().hasOnly(['name','score','createdAt','mode','result'])
+    && escName(request.resource.data.name) && request.resource.data.score is int
+    && request.resource.data.score >= 0 && request.resource.data.score <= 500
+    && request.resource.data.score % 10 == 0 && request.resource.data.createdAt == request.time
+    && request.resource.data.mode == 'AI' && request.resource.data.result in ['승리','패배','무승부'];
+  }
+  match /crepe_queue/{key} {
+   allow get: if escUser();
+   allow create,update: if escUser()
+    && (resource==null || resource.data.uid==request.auth.uid || request.time>resource.data.time+duration.value(75,'s'))
+    && getAfter(/databases/$(database)/documents/crepe_rooms/$(request.resource.data.code)).data.mode=='랜덤'
+    && getAfter(/databases/$(database)/documents/crepe_rooms/$(request.resource.data.code)).data.status=='wait' && key=='random' && request.resource.data.keys().hasOnly(['code','time','uid'])
+    && request.resource.data.time==request.time && request.resource.data.uid==request.auth.uid
+    && request.resource.data.code.matches('[0-9]{6}')
+    && getAfter(/databases/$(database)/documents/crepe_rooms/$(request.resource.data.code)).data.a==request.auth.uid;
+   allow delete: if escUser() && (resource.data.uid==request.auth.uid ||
+    getAfter(/databases/$(database)/documents/crepe_rooms/$(resource.data.code)).data.b==request.auth.uid);
+  }
+  match /crepe_rooms/{code} {
+   function old(){return resource.data;}
+   function n(){return request.resource.data;}
+   function member(){return request.auth.uid in [old().a,old().b];}
+   function changes(keys){return n().diff(old()).affectedKeys().hasOnly(keys);}
+   allow get: if escUser() && (resource==null || old().status=='wait' || member());
+   allow create: if escUser() && code.matches('[0-9]{6}') && n().keys().hasOnly(['a','b','na','nb','status','time','rev','mode','move'])
+    && n().a==request.auth.uid && n().b=='' && escName(n().na) && n().nb=='' && n().status=='wait'
+    && n().time==request.time && n().rev==0 && n().mode in ['랜덤','코드'] && n().move=='';
+   allow update: if escUser() && n().time==request.time && (
+    (old().status=='wait' && old().a!=request.auth.uid && n().b==request.auth.uid && escName(n().nb)
+     && (old().mode=='코드' || (get(/databases/$(database)/documents/crepe_queue/random).data.code==code && !existsAfter(/databases/$(database)/documents/crepe_queue/random)))
+     && changes(['b','nb','time','status']) && n().status=='play' && request.time<old().time+duration.value(90,'s'))
+    || (old().status=='play' && request.auth.uid==(old().rev%2==0?old().a:old().b)
+     && changes(['move','time','rev','status']) && n().rev==old().rev+1 && n().rev<=10
+     && n().move is string && n().move.size()<90000 && n().status==(n().rev==10?'done':'play'))
+    || (member() && old().status in ['play','wait'] && n().status=='left' && changes(['time','status']))
+    || (old().status=='wait' && old().a==request.auth.uid && changes(['time']))
+   );
+   allow delete: if false;
+  }
+ }
+}

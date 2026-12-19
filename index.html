@@ -1,0 +1,117 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>크레페 컬링</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:white;background:radial-gradient(ellipse at 15% 64%,#633554,transparent 41%),radial-gradient(ellipse at 82% 90%,#364b81,transparent 50%),#16162f;font:600 16px Arial,"Malgun Gothic",sans-serif;overflow:hidden;user-select:none}
+#sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+main{position:absolute;left:50%;top:50%;transform-origin:0 0;width:1260px;height:900px;display:grid;grid-template-columns:350px 512px 350px;gap:24px;align-items:center}
+aside{text-align:center;position:relative}small{color:#ffd68d;font:bold 13px Arial;letter-spacing:4px}
+h1{font-size:55px;letter-spacing:-6px;margin:7px 0 0;transform:skew(-9deg);font-weight:1000;text-shadow:0 5px #8e4160,0 10px 16px #140d28;color:#fff9ee}h1 span{color:#ffcf76}
+.box{background:linear-gradient(135deg,#383253df,#211f3be8);border:1px solid #ffffff30;box-shadow:0 12px 32px #100f2530,inset 0 1px #ffffff12;border-radius:26px;margin:18px 15px;padding:25px}
+.guide{text-align:left;font-size:16px;line-height:1.75;color:#e7def3}.guide b{display:block;color:#ffd892;font-size:19px}.guide div+div{margin-top:15px;border-top:1px solid #ffffff20;padding-top:15px}
+#ice{width:512px;height:868px;border-radius:25px;box-shadow:0 0 0 5px #868ab6,0 0 0 10px #30304c,0 14px 50px #060516aa;touch-action:none;cursor:crosshair}
+#avatar{display:none;position:fixed;pointer-events:none;z-index:4}
+#avatar canvas{display:block;width:420px;height:280px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+button{cursor:pointer;border:1px solid #ffffff35;border-radius:14px;padding:13px 18px;font:inherit;color:white;background:#ffffff10}button:hover{background:#ffffff24}button:active{transform:scale(.96)}
+#total{font-size:62px;font-weight:900;letter-spacing:-3px;color:#ffe0a0}#shots{display:flex;justify-content:space-between;margin-top:18px}#shots i{width:45px;height:47px;background:#161832;border-radius:12px;line-height:47px;font-style:normal;color:#acaac9}#shots .on{outline:2px solid #ffd887;color:#ffd887}
+#map{width:185px;height:185px;display:block;margin:12px auto}#info{color:#cbcce4;font-size:15px;line-height:1.8}
+#bar{background:#12142c;height:10px;border-radius:20px;overflow:hidden;margin:14px 0 0}#fill{background:linear-gradient(90deg,#67e1fc,#ffdc8a);height:100%;width:0}
+#action{position:absolute;left:455px;bottom:53px;width:350px;background:#302747;color:#ffdf9b;border:2px solid #ffdf9b;box-shadow:0 6px 15px #18173244;font-size:21px;border-radius:28px}
+#warning{color:#ffd288}#mini{display:none}
+@media(max-aspect-ratio: 9/10){main{display:block;width:512px;height:965px}aside{display:none}#mini{display:flex;height:80px;align-items:center;justify-content:space-between;font-size:21px}#action{left:81px;bottom:60px}}
+
+[hidden]{display:none!important}
+body{background:radial-gradient(ellipse at 14% 51%,#513863,transparent 38%),radial-gradient(ellipse at 86% 62%,#234672,transparent 44%),#10162e}
+.box{padding:22px;margin:16px 13px;background:linear-gradient(140deg,#2c3455ea,#181d3eef)}
+.silver{position:relative;width:158px;height:193px;margin:60px auto 48px;border-radius:50% 50% 48% 48% / 65% 65% 36% 36%;background:radial-gradient(ellipse at 32% 22%,#fff 0%,#ffffff80 8%,transparent 25%),linear-gradient(147deg,#5f789b,#fff 30%,#c1d0e4 50%,#6c819f 64%,#c9dcfa 89%);box-shadow:inset 5px -4px 10px #ffffffb0,inset -7px -12px 22px #233a61a0,0 24px 30px #11172c66}
+.silver:before,.silver:after{position:absolute;content:'';width:290px;height:68px;border:3px solid #98dfff;border-top-color:transparent;border-radius:100%;left:-69px;bottom:6px;transform:rotate(-14deg)}
+.silver:after{transform:rotate(-20deg);border-color:transparent transparent #fff9 transparent;bottom:0}
+#panel{position:absolute;left:398px;width:464px;top:50%;transform:translateY(-50%);text-align:center;background:linear-gradient(150deg,#282e52,#151a35);padding:32px;border:1px solid #ffffff45;box-shadow:0 25px 55px #223c6344;border-radius:28px;z-index:6}
+h2{font-size:34px;margin:12px 0 16px;letter-spacing:-1.5px}
+input,button{min-width:0;border-radius:13px;font:inherit;font-size:17px}
+input{width:100%;padding:16px;background:#0d1530;color:#fff;border:1px solid #b4c3eb55;text-align:center}
+#panel button{margin-top:12px;padding:16px;flex:1}
+#panel>section>button{width:100%}
+button.go{background:linear-gradient(135deg,#ffe6ac,#ffc77f);color:#352542;font-weight:bold;border:0}
+button.go:hover{filter:brightness(1.08)}
+#panel p{line-height:1.6;font-size:16px;color:#d3daef;margin:10px 0}
+#panel .err{color:#ffbcad}
+#code{flex:1.25;margin-top:12px;letter-spacing:3px}
+#roomno{font:bold 40px Arial;letter-spacing:5px;color:#ffdb99}
+#list{max-height:425px;overflow:auto;text-align:left;margin:14px 0}
+#list div{padding:12px 6px;border-bottom:1px solid #ffffff20;display:flex;justify-content:space-between}
+#list em{display:block;font:13px Arial;color:#afbcdf;margin-top:4px}
+.red,.blue{font-size:24px;font-weight:900;color:#ff96ad}.blue{color:#87d8ff}
+#shots,#otherShots{display:flex;justify-content:space-between;margin:12px 0}
+#shots i,#otherShots i{background:#141d39;flex:0 0 44px;font:600 18px/37px Arial;border-radius:9px;height:37px}
+#map{width:152px;height:152px}
+#mobile{font-size:17px}
+#resultPts{font-size:44px;color:#ffd69a}
+#panel .selected{color:#ffda96;border-color:#ffda96}
+#music,#leave,#sound{padding:12px 11px;font-size:15px}
+@media(max-aspect-ratio:9/10){#panel{left:24px}#mini button{padding:10px;font-size:16px}}
+body{background:linear-gradient(#202f4740,#14264466),url('./assets/winter.webp') center/cover no-repeat fixed;background-color:#8799af;min-height:100dvh;overscroll-behavior:none}
+h1,aside>small{text-shadow:0 3px 6px #15213f,0 1px 15px #222d49}
+#leave,#music,#sound,#gear{background:#202c4aee;color:white}
+#gear{display:none;position:fixed;right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));z-index:9;line-height:22px;padding:10px 16px;border-radius:24px;box-shadow:0 4px 12px #11254340}
+dialog{width:min(365px,91vw);border:1px solid #ffffff40;background:#192742;color:white;border-radius:26px;padding:23px;max-height:88dvh;overflow:auto}
+dialog::backdrop{background:#111c36a8}
+dialog h2{margin:0;font-size:24px}dialog label{display:block;margin:20px 0}
+dialog output{float:right;color:#ffda98}
+dialog input{padding:0;margin:12px 0 0;accent-color:#ffd08d}
+dialog .row button{flex:1}#statusLine{color:#addfff;margin-top:16px}
+#closeSet{padding:8px 14px;font-size:21px}
+@media(max-width:900px),(pointer:coarse),(max-aspect-ratio:9/10){
+ #mini,aside{display:none!important}#gear{display:block}
+ main{display:block;width:512px;height:868px;top:calc(50% + 23px)}
+ body{background-attachment:scroll}
+ #panel{position:fixed;top:calc(50% + 20px);left:50%;transform:translate(-50%,-50%);width:min(94vw,420px);max-height:calc(100dvh - 88px - env(safe-area-inset-top));overflow-y:auto;padding:20px 16px}
+ #home>p:not(.err),#home small{display:none}
+ #panel button{padding:14px 6px;font-size:16px}#panel h2{font-size:28px;margin:6px 0 18px}
+ body:has(#panel:not([hidden])) #ice{visibility:hidden}
+ #ice{box-shadow:0 0 0 4px #586785,0 5px 20px #13234255}
+ #panel input{font-size:16px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ main{top:50%}#panel{top:50%;max-height:94dvh;width:min(70vw,440px)}
+ #gear{right:6px;padding:8px}
+}
+html,body{width:100%;height:100%;position:fixed;inset:0;overflow:hidden}main{position:fixed}#avatar{top:0;left:0}
+</style>
+<main id=layout>
+<div id=mini><b>크레페 컬링</b><span id=mobile></span><button id=ms>소리</button><button onclick="openSettings()">메뉴</button></div>
+<aside><small>CREPE　/　CURLING</small><h1><span>크레페</span> 컬링</h1><div class=silver></div>
+<div class="box guide"><div><b>01　알 던지기</b>알을 위로 끌었다 놓으세요.<br>끌어올린 거리로 세기를 정해요.</div><div><b>02　빗자루질</b>알 앞을 누른 채 좌우로 문지르세요.<br>더 많이 쓸어 준 쪽으로 휘어요.</div></div></aside>
+<canvas id=ice width=1024 height=1736></canvas>
+<aside><div class=row style="margin:0 14px"><button id=music>BGM 켜짐</button><button id=sound>소리 켜짐</button><button id=leave onclick="openSettings()">메뉴</button></div>
+<div class=box><div class=row><span id=turn>대전 준비</span><small id=modeTag>1 VS 1</small></div>
+<br><div class="row red"><span id=meLabel>나</span><strong id=total>0</strong></div><div id=shots></div>
+<div class="row blue"><span id=opLabel>상대</span><strong id=otherTotal>0</strong></div><div id=otherShots></div></div>
+<div class=box><div class=row><span>표적까지</span><strong id=distance></strong></div><canvas id=map width=370 height=370></canvas><div id=info>중심부터 100 · 70 · 40 · 10점<br>빨간 테두리가 내 알이에요</div></div>
+<div class=box><div class=row><span id=meter>투구 세기</span><strong id=reading></strong></div><div id=bar><div id=fill></div></div></div><div id=warning></div></aside>
+<div id=panel>
+<section id=home><small>CREPE CURLING</small><h2>크레페 컬링</h2><p>한 명당 5번씩 번갈아 던져요.<br>마지막에 표적에 남은 알의 점수를 합산해요.</p>
+<input id=nick maxlength=12 placeholder="닉네임 (최대 12자)" aria-label="닉네임">
+<button class=go onclick="startGame('AI')">AI 대전</button>
+<div class=row><button onclick="startGame('랜덤')">랜덤 매칭</button><button onclick="startGame('코드')">코드방 만들기</button></div>
+<div class=row><input id=code placeholder="코드 6자리" inputmode=numeric maxlength=6 aria-label="참가 코드"><button onclick="join()">코드 참가</button></div>
+<button onclick="ranks(true)">🏆　AI 랭킹 보기</button><p id=err class=err></p></section>
+<section id=waiting hidden><small>MATCHMAKING</small><h2 id=waitText></h2><div id=roomno></div><p id=waitInfo></p><button onclick="reset()">돌아가기</button></section>
+<section id=results hidden><small>FINAL SCORE</small><h2 id=outcome></h2><div id=resultPts></div><p id=details></p><p id=saved></p><button id=retry hidden>점수 등록 재시도</button><button class=go onclick="reset()">메인 메뉴</button><button onclick="ranks(true)">랭킹 보기</button></section>
+<section id=rankView hidden><small>TOP 30</small><h2>AI 대전 랭킹</h2><div class=row><button id=today onclick="ranks(true)">오늘</button><button id=allTime onclick="ranks(false)">전체</button></div><div id=list></div><button onclick="show(state==='final'?results:home)">돌아가기</button></section>
+</div></main><div id=avatar></div>
+<button id=gear onclick="openSettings()">☰ 메뉴</button>
+<dialog id=settings>
+<div class=row><h2>게임 메뉴</h2><button aria-label="닫기" id=closeSet onclick="settings.close()">×</button></div>
+<div id=statusLine></div>
+<label>배경음악 <output id=bgNum></output><input type=range id=bgLevel min=0 max=100></label>
+<label>효과음 · 음성 <output id=fxNum></output><input type=range id=fxLevel min=0 max=100></label>
+<div class=row><button id=goHome onclick="settings.close();quit()">메인으로</button><button class=go onclick="settings.close()">닫기</button></div>
+</dialog>
+<script src="./vendor/core.js"></script>
+<script src="./vendor/pixi.js"></script>
+<script src="./vendor/display.js"></script>
+<script src="./assets/broom.js"></script>
+<script src="./vendor/firebase.js"></script>
+<script src="./js/model.js"></script>
+<script src="./js/match.js"></script>
+<script src="./js/game.js"></script>
